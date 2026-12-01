@@ -67,6 +67,161 @@
         </div>
       </div>
     </section>
+    <nav class="lab-jump-bar" aria-label="Quick section navigation">
+      <a class="jump-pill jump-pill-code" href="#developer-code">&lt;/&gt; Code &amp; Page Setup</a>
+      <a class="jump-pill jump-pill-demo" href="#live-demo">&#9654; Skip to Live Interactive Demo</a>
+    </nav>
+    <section id="developer-code" class="dev-blueprint" aria-label="Developer code and future of web development blueprint">
+      <div class="blueprint-header">
+        <span class="blueprint-eyebrow">Developer Code &amp; Future of Web Development</span>
+        <h2>What You Actually Write With This Pattern</h2>
+        <p class="blueprint-intro">
+          Browser proposals such as <code>navigator.modelContext</code>, capability-scoped <code>&lt;web-island&gt;</code> elements,
+          and <code>Connection-Allowlist</code> headers ship across engines on separate schedules. Instead of coding against static
+          explainer prose, feature-detect each surface, install deterministic polyfills, and measure conformance and
+          <code>PerformanceObserver</code> deltas against live Worker probes.
+        </p>
+        <div class="blueprint-files" aria-label="Real implementation source files">
+          <span class="blueprint-files-label">Real source files:</span>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spec-polyfill-browser/blob/main/public/index.html" target="_blank" rel="noopener noreferrer">public/index.html</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spec-polyfill-browser/blob/main/public/lib/spec-polyfills.js" target="_blank" rel="noopener noreferrer">public/lib/spec-polyfills.js</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spec-polyfill-browser/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">public/app.js</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spec-polyfill-browser/blob/main/src/worker.ts" target="_blank" rel="noopener noreferrer">src/worker.ts</a>
+        </div>
+      </div>
+      <div class="blueprint-compare">
+        <div class="blueprint-col">
+          <span class="blueprint-col-label blueprint-label-today">Today's pattern (the friction)</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code>// Speculative glue wired directly to draft explainer assumptions
+async function invokePageTool(name, args, container) {
+  // Assumes navigator.modelContext exists without schema or abort guards
+  const result = await navigator.modelContext.callTool(name, args);
+  // Unscoped iframe + permissive connect-src leaks outbound fetches
+  const frame = document.createElement("iframe");
+  frame.src = "https://third-party.example/widget";
+  container.replaceChildren(frame);
+  // No PerformanceObserver marks or conformance baseline for native vs shim
+  return result;
+}</code></pre>
+        </div>
+        <div class="blueprint-col">
+          <span class="blueprint-col-label blueprint-label-future">With this pattern (what you author)</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code>// public/app.js — feature-detected polyfills + 15-assertion conformance suite
+import {
+  defineWebIslandElement, installModelContextPolyfill, runSpecConformanceSuite
+} from "/lib/spec-polyfills.js";
+
+defineWebIslandElement(window); // Attaches ElementInternals + FormData contract
+installModelContextPolyfill(navigator, { performance });
+
+navigator.modelContext.registerTool({
+  name: "lookup_spec",
+  inputSchema: { type: "object", required: ["query"], properties: { query: { type: "string", minLength: 2 } } },
+  execute: ({ query }) =&gt; ({ query, specs: ["webmcp", "connection-allowlists"] })
+}, { signal: abortController.signal });
+
+const report = await runSpecConformanceSuite({ navigator, window, performance, PerformanceObserver });</code></pre>
+        </div>
+      </div>
+      <details class="blueprint-details blueprint-setup" open>
+        <summary>Complete Page Setup: Real Definition, HTML Markup &amp; Wiring</summary>
+        <p class="blueprint-setup-note">
+          Verbatim page mount elements, the 15-assertion <code>SPEC_PROPOSALS</code> check list, <code>&lt;web-island&gt;</code>
+          <code>ElementInternals</code> contract, <code>navigator.modelContext</code> tool descriptor, <code>PerformanceObserver</code>
+          collection, and Worker <code>/probe/connection-allowlist</code> response headers.
+        </p>
+        <pre class="code-view blueprint-code" tabindex="0"><code>&lt;!-- 1. Page HTML Setup (public/index.html) --&gt;
+&lt;form id="island-demo-form" class="island-form"&gt;
+  &lt;web-island id="live-island" name="island_contract" island-id="sandbox-1"
+    capabilities="theme resize tool:lookup_spec tool:search" sandbox-policy="allow-scripts"&gt;&lt;/web-island&gt;
+&lt;/form&gt;
+&lt;div id="suites-container" class="suites-grid"&gt;&lt;/div&gt;
+&lt;iframe id="allowlist-probe-frame" class="probe-frame" title="Connection-Allowlist HTTP Header Probe"&gt;&lt;/iframe&gt;
+&lt;script type="module" src="/app.js"&gt;&lt;/script&gt;
+
+// 2. 15-Assertion Conformance Suite, Tool Descriptor &amp; ElementInternals Contract (public/lib/spec-polyfills.js)
+// SPEC_PROPOSALS declares 3 specs x 5 assertions = 15 checks:
+// - navigator-modelcontext: mc-surface-detect, mc-register-and-list, mc-schema-valid-exec,
+//   mc-schema-invalid-reject, mc-lifecycle-abort-and-provide
+// - web-island-element: wi-registry-define, wi-element-internals, wi-capability-parse,
+//   wi-form-participation, wi-frame-contract-serialize
+// - declarative-egress-guard: egress-empty-fail-closed, egress-malformed-fail-closed,
+//   egress-response-origin-match, egress-csp-connect-src, egress-guarded-fetch-block
+class WebIslandElement extends env.HTMLElement {
+  static formAssociated = true;
+  static observedAttributes = ["capabilities", "island-id", "src", "sandbox-policy", "name"];
+  _syncInternals() {
+    this._internals.role = "region";
+    this._internals.setFormValue(JSON.stringify({ islandId, sandboxPolicy, capabilities: parsed.tokens }));
+    this._internals.setValidity(parsed.valid ? {} : { customError: true }, "Invalid capability token(s)");
+  }
+}
+const lookupToolDescriptor = {
+  name: "lookup_spec",
+  description: "Query matching spec proposal metadata via &lt;web-island&gt; capability tool:lookup_spec.",
+  inputSchema: {
+    type: "object",
+    properties: { query: { type: "string", minLength: 2 } },
+    required: ["query"],
+    additionalProperties: false
+  },
+  execute: async ({ query }) =&gt; ({
+    toolName: "lookup_spec",
+    query,
+    islandCapabilityGranted: getLiveIsland().allows("tool:lookup_spec")
+  })
+};
+
+// 3. Page Bootstrap, PerformanceObserver Runner &amp; Edge Probe Headers (public/app.js + src/worker.ts)
+defineWebIslandElement(window);
+state.modelContextInstall = installModelContextPolyfill(navigator, { performance });
+navigator.modelContext.registerTool(lookupToolDescriptor, { signal: controller.signal });
+const globalPerfObserver = new PerformanceObserver((list) =&gt; {
+  for (const entry of list.getEntries()) {
+    state.perfHistory.push({ entryType: entry.entryType, name: entry.name, startTime: entry.startTime, duration: entry.duration });
+  }
+});
+globalPerfObserver.observe({ entryTypes: ["mark", "measure"] });
+const result = await runSpecConformanceSuite({ navigator, window, document, customElements: window.customElements, HTMLElement: window.HTMLElement, performance, PerformanceObserver: window.PerformanceObserver, ReportingObserver: window.ReportingObserver, origin: window.location.origin, probeResult: state.lastProbePayload || undefined });
+// src/worker.ts GET /probe/connection-allowlist headers:
+// "Connection-Allowlist": "()"
+// "Reporting-Endpoints": `allowlist="${url.origin}/api/egress-report"`
+// "Content-Security-Policy": `default-src 'none'; connect-src 'self'; script-src 'sha256-${scriptHash}'; style-src 'sha256-${styleHash}'; frame-ancestors 'self' https://aifoc.us https://*.aifoc.us`</code></pre>
+      </details>
+      <details class="blueprint-details">
+        <summary>Core Plumbing Required Today (Browser + Edge / Protocol Contract)</summary>
+        <pre class="code-view blueprint-code" tabindex="0"><code>// src/worker.ts (/probe/connection-allowlist) &amp; public/lib/spec-polyfills.js
+// Worker emits fail-closed RFC 9651 empty allowlist + Reporting-Endpoints:
+headers.set("Connection-Allowlist", "()");
+headers.set("Reporting-Endpoints", `allowlist="${url.origin}/api/egress-report"`);
+
+// public/lib/spec-polyfills.js: runSpecConformanceSuite() + createEgressGuard()
+const guard = createEgressGuard({
+  responseOrigin: url.origin,
+  headerValue: "()", // Denies unlisted outbound fetch() when native enforcement is absent
+  cspHeader: "connect-src 'self'",
+  enforce: true
+});
+const obs = new PerformanceObserver((list) =&gt; list.getEntries());
+obs.observe({ entryTypes: ["mark", "measure"] });
+performance.mark("spec:suite:start"); // Measured across 15 deterministic assertions</code></pre>
+      </details>
+      <div class="blueprint-shifts">
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">What disappears</span>
+          <p>Hand-written feature assumptions copied from draft specs, ad-hoc global shims without AbortSignal cleanup, and unverified third-party iframe bridges.</p>
+        </div>
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">What becomes explicit</span>
+          <p>JSON-Schema-validated <code>navigator.modelContext</code> contracts, <code>ElementInternals</code> form participation on <code>&lt;web-island&gt;</code>, fail-closed <code>Connection-Allowlist: ()</code> parsing, and <code>PerformanceObserver</code> latency deltas.</p>
+        </div>
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">Platform gaps remaining</span>
+          <p>Native <code>Connection-Allowlist: ()</code> enforcement and <code>ReportingObserver</code> delivery for <code>"connection-allowlist"</code> remain absent in standard browsers, requiring <code>guardedFetch()</code> and Worker probes until engines ship.</p>
+        </div>
+      </div>
+    </section>
+    <div id="live-demo" class="live-demo-anchor" tabindex="-1"></div>
 
     <section class="concept-grid" aria-label="Architecture overview">
       <article class="concept-card">
@@ -304,157 +459,6 @@
               title="Connection-Allowlist HTTP Header Probe"></iframe>
           </div>
         </article>
-      </div>
-    </section>
-
-    <section class="dev-blueprint" aria-label="Developer code and future of web development blueprint">
-      <div class="blueprint-header">
-        <span class="blueprint-eyebrow">Developer Code &amp; Future of Web Development</span>
-        <h2>What You Actually Write With This Pattern</h2>
-        <p class="blueprint-intro">
-          Browser proposals such as <code>navigator.modelContext</code>, capability-scoped <code>&lt;web-island&gt;</code> elements,
-          and <code>Connection-Allowlist</code> headers ship across engines on separate schedules. Instead of coding against static
-          explainer prose, feature-detect each surface, install deterministic polyfills, and measure conformance and
-          <code>PerformanceObserver</code> deltas against live Worker probes.
-        </p>
-        <div class="blueprint-files" aria-label="Real implementation source files">
-          <span class="blueprint-files-label">Real source files:</span>
-          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spec-polyfill-browser/blob/main/public/index.html" target="_blank" rel="noopener noreferrer">public/index.html</a>
-          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spec-polyfill-browser/blob/main/public/lib/spec-polyfills.js" target="_blank" rel="noopener noreferrer">public/lib/spec-polyfills.js</a>
-          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spec-polyfill-browser/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">public/app.js</a>
-          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spec-polyfill-browser/blob/main/src/worker.ts" target="_blank" rel="noopener noreferrer">src/worker.ts</a>
-        </div>
-      </div>
-      <div class="blueprint-compare">
-        <div class="blueprint-col">
-          <span class="blueprint-col-label blueprint-label-today">Today's pattern (the friction)</span>
-          <pre class="code-view blueprint-code" tabindex="0"><code>// Speculative glue wired directly to draft explainer assumptions
-async function invokePageTool(name, args, container) {
-  // Assumes navigator.modelContext exists without schema or abort guards
-  const result = await navigator.modelContext.callTool(name, args);
-  // Unscoped iframe + permissive connect-src leaks outbound fetches
-  const frame = document.createElement("iframe");
-  frame.src = "https://third-party.example/widget";
-  container.replaceChildren(frame);
-  // No PerformanceObserver marks or conformance baseline for native vs shim
-  return result;
-}</code></pre>
-        </div>
-        <div class="blueprint-col">
-          <span class="blueprint-col-label blueprint-label-future">With this pattern (what you author)</span>
-          <pre class="code-view blueprint-code" tabindex="0"><code>// public/app.js — feature-detected polyfills + 15-assertion conformance suite
-import {
-  defineWebIslandElement, installModelContextPolyfill, runSpecConformanceSuite
-} from "/lib/spec-polyfills.js";
-
-defineWebIslandElement(window); // Attaches ElementInternals + FormData contract
-installModelContextPolyfill(navigator, { performance });
-
-navigator.modelContext.registerTool({
-  name: "lookup_spec",
-  inputSchema: { type: "object", required: ["query"], properties: { query: { type: "string", minLength: 2 } } },
-  execute: ({ query }) =&gt; ({ query, specs: ["webmcp", "connection-allowlists"] })
-}, { signal: abortController.signal });
-
-const report = await runSpecConformanceSuite({ navigator, window, performance, PerformanceObserver });</code></pre>
-        </div>
-      </div>
-      <details class="blueprint-details blueprint-setup" open>
-        <summary>Complete Page Setup: Real Definition, HTML Markup &amp; Wiring</summary>
-        <p class="blueprint-setup-note">
-          Verbatim page mount elements, the 15-assertion <code>SPEC_PROPOSALS</code> check list, <code>&lt;web-island&gt;</code>
-          <code>ElementInternals</code> contract, <code>navigator.modelContext</code> tool descriptor, <code>PerformanceObserver</code>
-          collection, and Worker <code>/probe/connection-allowlist</code> response headers.
-        </p>
-        <pre class="code-view blueprint-code" tabindex="0"><code>&lt;!-- 1. Page HTML Setup (public/index.html) --&gt;
-&lt;form id="island-demo-form" class="island-form"&gt;
-  &lt;web-island id="live-island" name="island_contract" island-id="sandbox-1"
-    capabilities="theme resize tool:lookup_spec tool:search" sandbox-policy="allow-scripts"&gt;&lt;/web-island&gt;
-&lt;/form&gt;
-&lt;div id="suites-container" class="suites-grid"&gt;&lt;/div&gt;
-&lt;iframe id="allowlist-probe-frame" class="probe-frame" title="Connection-Allowlist HTTP Header Probe"&gt;&lt;/iframe&gt;
-&lt;script type="module" src="/app.js"&gt;&lt;/script&gt;
-
-// 2. 15-Assertion Conformance Suite, Tool Descriptor &amp; ElementInternals Contract (public/lib/spec-polyfills.js)
-// SPEC_PROPOSALS declares 3 specs x 5 assertions = 15 checks:
-// - navigator-modelcontext: mc-surface-detect, mc-register-and-list, mc-schema-valid-exec,
-//   mc-schema-invalid-reject, mc-lifecycle-abort-and-provide
-// - web-island-element: wi-registry-define, wi-element-internals, wi-capability-parse,
-//   wi-form-participation, wi-frame-contract-serialize
-// - declarative-egress-guard: egress-empty-fail-closed, egress-malformed-fail-closed,
-//   egress-response-origin-match, egress-csp-connect-src, egress-guarded-fetch-block
-class WebIslandElement extends env.HTMLElement {
-  static formAssociated = true;
-  static observedAttributes = ["capabilities", "island-id", "src", "sandbox-policy", "name"];
-  _syncInternals() {
-    this._internals.role = "region";
-    this._internals.setFormValue(JSON.stringify({ islandId, sandboxPolicy, capabilities: parsed.tokens }));
-    this._internals.setValidity(parsed.valid ? {} : { customError: true }, "Invalid capability token(s)");
-  }
-}
-const lookupToolDescriptor = {
-  name: "lookup_spec",
-  description: "Query matching spec proposal metadata via &lt;web-island&gt; capability tool:lookup_spec.",
-  inputSchema: {
-    type: "object",
-    properties: { query: { type: "string", minLength: 2 } },
-    required: ["query"],
-    additionalProperties: false
-  },
-  execute: async ({ query }) =&gt; ({
-    toolName: "lookup_spec",
-    query,
-    islandCapabilityGranted: getLiveIsland().allows("tool:lookup_spec")
-  })
-};
-
-// 3. Page Bootstrap, PerformanceObserver Runner &amp; Edge Probe Headers (public/app.js + src/worker.ts)
-defineWebIslandElement(window);
-state.modelContextInstall = installModelContextPolyfill(navigator, { performance });
-navigator.modelContext.registerTool(lookupToolDescriptor, { signal: controller.signal });
-const globalPerfObserver = new PerformanceObserver((list) =&gt; {
-  for (const entry of list.getEntries()) {
-    state.perfHistory.push({ entryType: entry.entryType, name: entry.name, startTime: entry.startTime, duration: entry.duration });
-  }
-});
-globalPerfObserver.observe({ entryTypes: ["mark", "measure"] });
-const result = await runSpecConformanceSuite({ navigator, window, document, customElements: window.customElements, HTMLElement: window.HTMLElement, performance, PerformanceObserver: window.PerformanceObserver, ReportingObserver: window.ReportingObserver, origin: window.location.origin, probeResult: state.lastProbePayload || undefined });
-// src/worker.ts GET /probe/connection-allowlist headers:
-// "Connection-Allowlist": "()"
-// "Reporting-Endpoints": `allowlist="${url.origin}/api/egress-report"`
-// "Content-Security-Policy": `default-src 'none'; connect-src 'self'; script-src 'sha256-${scriptHash}'; style-src 'sha256-${styleHash}'; frame-ancestors 'self' https://aifoc.us https://*.aifoc.us`</code></pre>
-      </details>
-      <details class="blueprint-details" open>
-        <summary>Core Plumbing Required Today (Browser + Edge / Protocol Contract)</summary>
-        <pre class="code-view blueprint-code" tabindex="0"><code>// src/worker.ts (/probe/connection-allowlist) &amp; public/lib/spec-polyfills.js
-// Worker emits fail-closed RFC 9651 empty allowlist + Reporting-Endpoints:
-headers.set("Connection-Allowlist", "()");
-headers.set("Reporting-Endpoints", `allowlist="${url.origin}/api/egress-report"`);
-
-// public/lib/spec-polyfills.js: runSpecConformanceSuite() + createEgressGuard()
-const guard = createEgressGuard({
-  responseOrigin: url.origin,
-  headerValue: "()", // Denies unlisted outbound fetch() when native enforcement is absent
-  cspHeader: "connect-src 'self'",
-  enforce: true
-});
-const obs = new PerformanceObserver((list) =&gt; list.getEntries());
-obs.observe({ entryTypes: ["mark", "measure"] });
-performance.mark("spec:suite:start"); // Measured across 15 deterministic assertions</code></pre>
-      </details>
-      <div class="blueprint-shifts">
-        <div class="blueprint-shift-card">
-          <span class="blueprint-shift-label">What disappears</span>
-          <p>Hand-written feature assumptions copied from draft specs, ad-hoc global shims without AbortSignal cleanup, and unverified third-party iframe bridges.</p>
-        </div>
-        <div class="blueprint-shift-card">
-          <span class="blueprint-shift-label">What becomes explicit</span>
-          <p>JSON-Schema-validated <code>navigator.modelContext</code> contracts, <code>ElementInternals</code> form participation on <code>&lt;web-island&gt;</code>, fail-closed <code>Connection-Allowlist: ()</code> parsing, and <code>PerformanceObserver</code> latency deltas.</p>
-        </div>
-        <div class="blueprint-shift-card">
-          <span class="blueprint-shift-label">Platform gaps remaining</span>
-          <p>Native <code>Connection-Allowlist: ()</code> enforcement and <code>ReportingObserver</code> delivery for <code>"connection-allowlist"</code> remain absent in standard browsers, requiring <code>guardedFetch()</code> and Worker probes until engines ship.</p>
-        </div>
       </div>
     </section>
 
