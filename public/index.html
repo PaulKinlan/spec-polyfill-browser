@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>spec-polyfill-browser — Web + AI Standards Conformance &amp; Polyfill Testbed</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <nav class="breadcrumbs" aria-label="Motivating essays">
+        <a href="https://aifoc.us/" target="_blank" rel="noopener noreferrer">aifoc.us</a>
+        <span aria-hidden="true">/</span>
+        <a href="https://aifoc.us/webmcp-is-the-new-web-intents/" target="_blank" rel="noopener noreferrer">WebMCP</a>
+        <span aria-hidden="true">/</span>
+        <a href="https://aifoc.us/embedding/" target="_blank" rel="noopener noreferrer">Embedding</a>
+        <span aria-hidden="true">/</span>
+        <a href="https://aifoc.us/the-browser-is-the-sandbox/" target="_blank" rel="noopener noreferrer">Browser Sandbox</a>
+      </nav>
+      <nav class="spec-links" aria-label="Specifications and source">
+        <a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener noreferrer">WebMCP Spec</a>
+        <a href="https://wicg.github.io/connection-allowlists" target="_blank" rel="noopener noreferrer">Connection Allowlists</a>
+        <a href="https://github.com/PaulKinlan/spec-polyfill-browser" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="hero">
+      <p class="eyebrow">CONFORMANCE HARNESS &amp; EDGE PROBE</p>
+      <h1>spec-polyfill-browser</h1>
+      <p class="lead">
+        Browser-side conformance suite, polyfill registry, and PerformanceObserver timing harness for
+        <code>navigator.modelContext</code> (WebMCP), capability-scoped <code>&lt;web-island&gt;</code> Custom Elements
+        with <code>ElementInternals</code>, and declarative <code>Connection-Allowlist</code> egress policies.
+      </p>
+    </section>
+
+    <section class="concept-grid" aria-label="Architecture overview">
+      <article class="concept-card">
+        <h2>1. The Problem</h2>
+        <p>
+          Platform proposals such as <code>navigator.modelContext</code>, capability-bounded micro-frontend islands,
+          and <code>Connection-Allowlist</code> headers ship on different timelines across browser engines, leaving
+          applications without uniform runtime contracts or measurable polyfill baselines.
+        </p>
+      </article>
+      <article class="concept-card">
+        <h2>2. The Goal</h2>
+        <p>
+          Probe each runtime surface directly in the browser, install zero-dependency polyfills where native support is
+          absent, verify fail-closed schema and allowlist behavior, and quantify setup and dispatch timing overhead.
+        </p>
+      </article>
+      <article class="concept-card">
+        <h2>3. How It Works</h2>
+        <p>
+          <code>spec-polyfills.js</code> runs deterministic assertions across all three specs while an iframe loads
+          <code>GET /probe/connection-allowlist</code> returning <code>Connection-Allowlist: ()</code> and
+          <code>Reporting-Endpoints</code>. All timings are captured via <code>performance.mark</code> and
+          <code>PerformanceObserver</code>.
+        </p>
+      </article>
+    </section>
+
+    <figure class="diagram-card">
+      <svg viewBox="0 0 920 176" class="arch-svg" role="img" aria-label="Runtime flow from proposal metadata through polyfill layer to conformance matrix and PerformanceObserver marks">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#57534e"></path>
+          </marker>
+        </defs>
+
+        <rect x="16" y="24" width="244" height="128" rx="8" fill="#ffffff" stroke="#cfc8b8" stroke-width="1.5"></rect>
+        <text x="34" y="50" fill="#57534e" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600">01 / PROPOSAL EXPLAINER</text>
+        <text x="34" y="76" fill="#161614" font-family="Inter, sans-serif" font-size="13" font-weight="600">GET /api/specs &amp; Contracts</text>
+        <text x="34" y="100" fill="#57534e" font-family="JetBrains Mono, monospace" font-size="11">• navigator.modelContext</text>
+        <text x="34" y="118" fill="#57534e" font-family="JetBrains Mono, monospace" font-size="11">• &lt;web-island&gt; + Internals</text>
+        <text x="34" y="136" fill="#57534e" font-family="JetBrains Mono, monospace" font-size="11">• Connection-Allowlist: ()</text>
+
+        <line x1="264" y1="88" x2="322" y2="88" stroke="#57534e" stroke-width="1.5" marker-end="url(#arrow)"></line>
+
+        <rect x="330" y="24" width="260" height="128" rx="8" fill="#faf8f4" stroke="#1d4ed8" stroke-width="1.5"></rect>
+        <text x="348" y="50" fill="#1d4ed8" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600">02 / POLYFILL &amp; EDGE PROBE</text>
+        <text x="348" y="76" fill="#161614" font-family="Inter, sans-serif" font-size="13" font-weight="600">spec-polyfills.js + Worker</text>
+        <text x="348" y="100" fill="#57534e" font-family="JetBrains Mono, monospace" font-size="11">• Schema &amp; AbortSignal guard</text>
+        <text x="348" y="118" fill="#57534e" font-family="JetBrains Mono, monospace" font-size="11">• FormData + origin postMessage</text>
+        <text x="348" y="136" fill="#57534e" font-family="JetBrains Mono, monospace" font-size="11">• /probe/connection-allowlist</text>
+
+        <line x1="594" y1="88" x2="652" y2="88" stroke="#57534e" stroke-width="1.5" marker-end="url(#arrow)"></line>
+
+        <rect x="660" y="24" width="244" height="128" rx="8" fill="#18181b" stroke="#18181b" stroke-width="1.5"></rect>
+        <text x="678" y="50" fill="#93c5fd" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600">03 / MATRIX &amp; TELEMETRY</text>
+        <text x="678" y="76" fill="#f4f4f5" font-family="Inter, sans-serif" font-size="13" font-weight="600">Conformance &amp; Marks</text>
+        <text x="678" y="100" fill="#d4d4d8" font-family="JetBrains Mono, monospace" font-size="11">• Native vs Polyfill badges</text>
+        <text x="678" y="118" fill="#d4d4d8" font-family="JetBrains Mono, monospace" font-size="11">• ReportingObserver events</text>
+        <text x="678" y="136" fill="#d4d4d8" font-family="JetBrains Mono, monospace" font-size="11">• PerformanceObserver deltas</text>
+      </svg>
+      <figcaption>
+        Architecture boundary: Worker endpoints emit live <code>Connection-Allowlist: ()</code> and spec metadata while
+        <code>spec-polyfills.js</code> runs isolated conformance assertions and measures latency overhead.
+      </figcaption>
+    </figure>
+
+    <section class="try-section" aria-labelledby="try-heading">
+      <div class="section-head">
+        <h2 id="try-heading">3 Things To Try</h2>
+        <span class="section-sub">Interactive verification steps</span>
+      </div>
+      <div class="try-grid">
+        <div class="try-card">
+          <div class="try-num">01</div>
+          <h3>Run All 3 Spec Conformance Suites</h3>
+          <p>
+            Probes native browser APIs against polyfill contracts and refreshes the live
+            <code>/probe/connection-allowlist</code> header verification iframe.
+          </p>
+          <button type="button" id="btn-run-suite" class="btn btn-primary">Run Conformance Suite</button>
+        </div>
+
+        <div class="try-card">
+          <div class="try-num">02</div>
+          <h3>Register &amp; Execute Live Tool + &lt;web-island&gt;</h3>
+          <p>
+            Registers a JSON-Schema-validated tool on <code>navigator.modelContext</code>, binds its capability token
+            to <code>&lt;web-island&gt;</code>, and invokes it end-to-end.
+          </p>
+          <button type="button" id="btn-quick-register-exec" class="btn btn-secondary">Register &amp; Execute Tool</button>
+        </div>
+
+        <div class="try-card">
+          <div class="try-num">03</div>
+          <h3>Compare PerformanceObserver Measure Overhead</h3>
+          <p>
+            Executes 25 setup, validation, and policy-evaluation iterations using <code>performance.mark</code> and
+            inspects duration measures in the Wire Inspector.
+          </p>
+          <button type="button" id="btn-benchmark-marks" class="btn btn-secondary">Run Timing Benchmark</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="summary-strip" aria-label="Conformance summary metrics">
+      <div class="metric-box">
+        <span class="metric-label">Specs Evaluated</span>
+        <strong id="metric-specs" class="metric-value">3</strong>
+      </div>
+      <div class="metric-box">
+        <span class="metric-label">Assertions Passed</span>
+        <strong id="metric-assertions" class="metric-value">0 / 15</strong>
+      </div>
+      <div class="metric-box">
+        <span class="metric-label">Conformance Overhead</span>
+        <strong id="metric-overhead" class="metric-value">— ms</strong>
+      </div>
+      <div class="metric-box">
+        <span class="metric-label">Connection-Allowlist Probe</span>
+        <strong id="metric-probe" class="metric-value">Pending</strong>
+      </div>
+    </section>
+
+    <section class="conformance-section" aria-labelledby="matrix-heading">
+      <div class="section-head">
+        <h2 id="matrix-heading">Native vs Polyfill Conformance Matrix</h2>
+        <span id="suite-timestamp" class="section-sub">Running initial check…</span>
+      </div>
+      <div id="suites-container" class="suites-grid"></div>
+    </section>
+
+    <section class="workbench-section" aria-labelledby="workbench-heading">
+      <div class="section-head">
+        <h2 id="workbench-heading">Interactive Polyfill Workbench</h2>
+        <span class="section-sub">Zero-innerHTML DOM mutation &amp; live edge probe</span>
+      </div>
+
+      <div class="workbench-grid">
+        <article class="panel">
+          <h3>navigator.modelContext + &lt;web-island&gt;</h3>
+          <p class="panel-desc">
+            Register a tool on the active <code>navigator.modelContext</code> polyfill, declare capabilities on the live
+            <code>&lt;web-island&gt;</code> element, and inspect <code>ElementInternals</code> form participation.
+          </p>
+
+          <div class="field-grid">
+            <label class="field">
+              <span>Tool Name</span>
+              <input id="tool-name-input" type="text" value="lookup_spec" autocomplete="off">
+            </label>
+            <label class="field">
+              <span>Query Argument (<code>query</code>, minLength 2)</span>
+              <input id="tool-query-input" type="text" value="webmcp" autocomplete="off">
+            </label>
+          </div>
+
+          <label class="field">
+            <span>&lt;web-island capabilities="..."&gt;</span>
+            <input id="island-caps-input" type="text" value="theme resize tool:lookup_spec tool:search" autocomplete="off">
+          </label>
+
+          <div class="btn-row">
+            <button type="button" id="btn-register-tool" class="btn btn-primary">Register &amp; Sync Island</button>
+            <button type="button" id="btn-execute-tool" class="btn btn-secondary">Execute Valid Call</button>
+            <button type="button" id="btn-execute-invalid" class="btn btn-secondary">Test Invalid Input</button>
+            <button type="button" id="btn-abort-tool" class="btn btn-danger">AbortSignal Unregister</button>
+          </div>
+
+          <form id="island-demo-form" class="island-form">
+            <web-island
+              id="live-island"
+              name="island_contract"
+              island-id="sandbox-1"
+              capabilities="theme resize tool:lookup_spec tool:search"
+              sandbox-policy="allow-scripts">
+              Shadow-isolated island slot participating in host <code>FormData</code> and capability checks.
+            </web-island>
+          </form>
+
+          <dl class="kv-list" id="island-readout">
+            <div>
+              <dt>Tool Status</dt>
+              <dd id="readout-tool-status">Not registered yet</dd>
+            </div>
+            <div>
+              <dt>Capability Gate</dt>
+              <dd id="readout-cap-gate">—</dd>
+            </div>
+            <div>
+              <dt>ElementInternals Validity</dt>
+              <dd id="readout-internals-valid">—</dd>
+            </div>
+            <div>
+              <dt>FormData("island_contract")</dt>
+              <dd id="readout-form-data" class="mono-dd">—</dd>
+            </div>
+          </dl>
+        </article>
+
+        <article class="panel">
+          <h3>Connection-Allowlist Header &amp; Egress Guard</h3>
+          <p class="panel-desc">
+            Test RFC 9651 Structured Field parsing (including fail-closed empty <code>()</code> and malformed policies)
+            alongside the real <code>/probe/connection-allowlist</code> HTTP response iframe.
+          </p>
+
+          <label class="field">
+            <span>Connection-Allowlist Header Value</span>
+            <input id="egress-header-input" type="text" value='(response-origin "https://api.example.com/*"); report-to=allowlist' autocomplete="off">
+          </label>
+
+          <label class="field">
+            <span>Outbound Target URL</span>
+            <input id="egress-url-input" type="text" value="https://api.example.com/v1/tools" autocomplete="off">
+          </label>
+
+          <div class="btn-row">
+            <button type="button" id="btn-eval-egress" class="btn btn-primary">Evaluate Egress Policy</button>
+            <button type="button" id="btn-preset-empty" class="btn btn-secondary">Preset: ()</button>
+            <button type="button" id="btn-preset-malformed" class="btn btn-secondary">Preset: Malformed</button>
+            <button type="button" id="btn-preset-origin" class="btn btn-secondary">Preset: response-origin</button>
+            <button type="button" id="btn-reload-probe" class="btn btn-secondary">Reload Edge Probe</button>
+          </div>
+
+          <div id="egress-decision-banner" class="decision-banner">
+            Policy not evaluated yet.
+          </div>
+
+          <div class="probe-wrap">
+            <div class="probe-label">Live Edge Probe: <code>GET /probe/connection-allowlist</code> (<code>Connection-Allowlist: ()</code>)</div>
+            <iframe
+              id="allowlist-probe-frame"
+              class="probe-frame"
+              title="Connection-Allowlist HTTP Header Probe"></iframe>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="wire-section" aria-labelledby="wire-heading">
+      <div class="section-head">
+        <h2 id="wire-heading">Spec Conformance &amp; Timing Wire Inspector</h2>
+        <span class="section-sub">Mutually exclusive &lt;details name="wire"&gt; panes</span>
+      </div>
+
+      <div class="wire-accordion">
+        <details name="wire" open>
+          <summary>1. Conformance Trace, Tool Registry &amp; Egress Decisions</summary>
+          <pre id="wire-conformance" class="code-view">Running conformance suite...</pre>
+        </details>
+
+        <details name="wire">
+          <summary>2. HTTP Probe Headers (/api/specs &amp; /probe/connection-allowlist)</summary>
+          <pre id="wire-headers" class="code-view">Fetching worker endpoint headers...</pre>
+        </details>
+
+        <details name="wire">
+          <summary>3. PerformanceObserver Marks &amp; Measures</summary>
+          <pre id="wire-perf" class="code-view">Collecting PerformanceObserver entries...</pre>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
