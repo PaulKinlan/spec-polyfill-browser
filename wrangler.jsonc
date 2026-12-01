@@ -8,7 +8,7 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/", "/api/*", "/probe/*"]
+    "run_worker_first": ["/", "/index.html", "/styles.css", "/app.js", "/lib/*", "/api/*", "/probe/*"]
   },
   "observability": {
     "enabled": true,
