@@ -39,6 +39,7 @@ async function sha256Base64(text: string): Promise<string> {
 function withSecurityHeaders(response: Response, extraHeaders: Record<string, string> = {}): Response {
   const headers = new Headers(response.headers);
   headers.set("Content-Security-Policy", MAIN_CSP);
+  headers.delete("X-Frame-Options");
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
@@ -251,12 +252,9 @@ export default {
       }
 
       const assetResponse = await env.ASSETS.fetch(request);
-      if (url.pathname === "/" || url.pathname === "/index.html") {
-        return withSecurityHeaders(assetResponse, {
-          "Cache-Control": "no-cache"
-        });
-      }
-      return withSecurityHeaders(assetResponse);
+      return withSecurityHeaders(assetResponse, {
+        "Cache-Control": "no-cache"
+      });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown error";
       console.error(

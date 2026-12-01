@@ -5,9 +5,10 @@ import {
   installModelContextPolyfill,
   runSpecConformanceSuite
 } from "/lib/spec-polyfills.js";
+import { highlightElement } from "/lib/syntax-highlight.js";
 
 /**
- * Safe DOM element builder — never uses innerHTML.
+ * Pure DOM element constructor using createElement and textContent.
  * @param {string} tag
  * @param {Record<string, string>} [attrs]
  * @param {Array<Node | string>} [children]
@@ -204,32 +205,40 @@ function renderConformanceWire() {
         }
       : null
   };
-  pre.textContent = JSON.stringify(payload, null, 2);
+  highlightElement(pre, JSON.stringify(payload, null, 2), "json");
 }
 
 function renderHeadersWire() {
   const pre = document.getElementById("wire-headers");
-  pre.textContent = JSON.stringify(
-    {
-      endpoints: state.lastHeadersTrace,
-      liveConnectionAllowlistProbeIframe: state.lastProbePayload
-    },
-    null,
-    2
+  highlightElement(
+    pre,
+    JSON.stringify(
+      {
+        endpoints: state.lastHeadersTrace,
+        liveConnectionAllowlistProbeIframe: state.lastProbePayload
+      },
+      null,
+      2
+    ),
+    "json"
   );
 }
 
 function renderPerfWire() {
   const pre = document.getElementById("wire-perf");
-  pre.textContent = JSON.stringify(
-    {
-      latestBenchmark: state.lastBenchmark,
-      conformanceMarks: state.lastConformance?.marks || [],
-      conformanceMeasures: state.lastConformance?.measures || [],
-      observedBuffer: state.perfHistory
-    },
-    null,
-    2
+  highlightElement(
+    pre,
+    JSON.stringify(
+      {
+        latestBenchmark: state.lastBenchmark,
+        conformanceMarks: state.lastConformance?.marks || [],
+        conformanceMeasures: state.lastConformance?.measures || [],
+        observedBuffer: state.perfHistory
+      },
+      null,
+      2
+    ),
+    "json"
   );
 }
 
@@ -561,6 +570,11 @@ document.getElementById("btn-reload-probe").addEventListener("click", () => {
   reloadProbeFrame();
   inspectWorkerHeaders();
 });
+
+// Highlight static developer setup snippets using CSP-safe DOM nodes.
+for (const codeEl of document.querySelectorAll(".dev-blueprint pre.code-view code")) {
+  highlightElement(codeEl);
+}
 
 // Initial boot sequence (listener attached above before probe iframe navigates).
 updateIslandReadout("Ready to register");

@@ -15,14 +15,30 @@ function makeCtx() {
   };
 }
 
+const STATIC_PATHS = new Set([
+  "/",
+  "/index.html",
+  "/styles.css",
+  "/app.js",
+  "/lib/spec-polyfills.js",
+  "/lib/syntax-highlight.js",
+]);
+
 const mockEnv = {
   ASSETS: {
     async fetch(request) {
       const url = new URL(request.url);
-      if (url.pathname === "/") {
-        return new Response("<!doctype html><html><body>ok</body></html>", {
+      if (STATIC_PATHS.has(url.pathname)) {
+        return new Response("/* asset */", {
           status: 200,
-          headers: { "Content-Type": "text/html; charset=utf-8" }
+          headers: {
+            "Content-Type": url.pathname.endsWith(".js")
+              ? "application/javascript; charset=utf-8"
+              : url.pathname.endsWith(".css")
+                ? "text/css; charset=utf-8"
+                : "text/html; charset=utf-8",
+            "X-Frame-Options": "DENY"
+          }
         });
       }
       return new Response("Not Found", { status: 404 });
@@ -30,14 +46,22 @@ const mockEnv = {
   }
 };
 
-test("Worker GET / attaches explicit frame-ancestors and frame-src CSP headers", async () => {
+test("Worker static assets attach frame-ancestors CSP, Cache-Control: no-cache, and strip X-Frame-Options", async () => {
   const ctx = makeCtx();
-  const res = await worker.fetch(new Request("https://spec-polyfill-browser.kinlan-test.workers.dev/"), mockEnv, ctx);
-  assert.equal(res.status, 200);
-  const csp = res.headers.get("Content-Security-Policy") || "";
-  assert.ok(csp.includes("frame-ancestors 'self' https://aifoc.us https://*.aifoc.us http://localhost:* http://127.0.0.1:*"));
-  assert.ok(csp.includes("frame-src 'self'"));
-  assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
+  for (const pathname of STATIC_PATHS) {
+    const res = await worker.fetch(
+      new Request(`https://spec-polyfill-browser.kinlan-test.workers.dev${pathname}`),
+      mockEnv,
+      ctx
+    );
+    assert.equal(res.status, 200, `Expected 200 for ${pathname}`);
+    const csp = res.headers.get("Content-Security-Policy") || "";
+    assert.ok(csp.includes("frame-ancestors 'self' https://aifoc.us https://*.aifoc.us http://localhost:* http://127.0.0.1:*"));
+    assert.ok(csp.includes("frame-src 'self'"));
+    assert.equal(res.headers.get("X-Frame-Options"), null);
+    assert.equal(res.headers.get("Cache-Control"), "no-cache");
+    assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
+  }
 });
 
 test("Worker GET /api/specs returns 3 spec proposals and endpoints", async () => {
