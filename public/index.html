@@ -307,6 +307,85 @@
       </div>
     </section>
 
+    <section class="dev-blueprint" aria-label="Developer code and future of web development blueprint">
+      <div class="blueprint-header">
+        <span class="blueprint-eyebrow">Developer Code &amp; Future of Web Development</span>
+        <h2>What You Actually Write With This Pattern</h2>
+        <p class="blueprint-intro">
+          Browser proposals such as <code>navigator.modelContext</code>, capability-scoped <code>&lt;web-island&gt;</code> elements,
+          and <code>Connection-Allowlist</code> headers ship across engines on separate schedules. Instead of coding against static
+          explainer prose, feature-detect each surface, install deterministic polyfills, and measure conformance and
+          <code>PerformanceObserver</code> deltas against live Worker probes.
+        </p>
+      </div>
+      <div class="blueprint-compare">
+        <div class="blueprint-col">
+          <span class="blueprint-col-label blueprint-label-today">Today's pattern (the friction)</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code>// Speculative glue wired directly to draft explainer assumptions
+async function invokePageTool(name, args, container) {
+  // Assumes navigator.modelContext exists without schema or abort guards
+  const result = await navigator.modelContext.callTool(name, args);
+  // Unscoped iframe + permissive connect-src leaks outbound fetches
+  const frame = document.createElement("iframe");
+  frame.src = "https://third-party.example/widget";
+  container.replaceChildren(frame);
+  // No PerformanceObserver marks or conformance baseline for native vs shim
+  return result;
+}</code></pre>
+        </div>
+        <div class="blueprint-col">
+          <span class="blueprint-col-label blueprint-label-future">With this pattern (what you author)</span>
+          <pre class="code-view blueprint-code" tabindex="0"><code>// public/app.js — feature-detected polyfills + 15-assertion conformance suite
+import {
+  defineWebIslandElement, installModelContextPolyfill, runSpecConformanceSuite
+} from "/lib/spec-polyfills.js";
+
+defineWebIslandElement(window); // Attaches ElementInternals + FormData contract
+installModelContextPolyfill(navigator, { performance });
+
+navigator.modelContext.registerTool({
+  name: "lookup_spec",
+  inputSchema: { type: "object", required: ["query"], properties: { query: { type: "string", minLength: 2 } } },
+  execute: ({ query }) =&gt; ({ query, specs: ["webmcp", "connection-allowlists"] })
+}, { signal: abortController.signal });
+
+const report = await runSpecConformanceSuite({ navigator, window, performance, PerformanceObserver });</code></pre>
+        </div>
+      </div>
+      <details class="blueprint-details" open>
+        <summary>Core Plumbing Required Today (Browser + Edge / Protocol Contract)</summary>
+        <pre class="code-view blueprint-code" tabindex="0"><code>// src/worker.ts (/probe/connection-allowlist) &amp; public/lib/spec-polyfills.js
+// Worker emits fail-closed RFC 9651 empty allowlist + Reporting-Endpoints:
+headers.set("Connection-Allowlist", "()");
+headers.set("Reporting-Endpoints", `allowlist="${url.origin}/api/egress-report"`);
+
+// public/lib/spec-polyfills.js: runSpecConformanceSuite() + createEgressGuard()
+const guard = createEgressGuard({
+  responseOrigin: url.origin,
+  headerValue: "()", // Denies unlisted outbound fetch() when native enforcement is absent
+  cspHeader: "connect-src 'self'",
+  enforce: true
+});
+const obs = new PerformanceObserver((list) =&gt; list.getEntries());
+obs.observe({ entryTypes: ["mark", "measure"] });
+performance.mark("spec:suite:start"); // Measured across 15 deterministic assertions</code></pre>
+      </details>
+      <div class="blueprint-shifts">
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">What disappears</span>
+          <p>Hand-written feature assumptions copied from draft specs, ad-hoc global shims without AbortSignal cleanup, and unverified third-party iframe bridges.</p>
+        </div>
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">What becomes explicit</span>
+          <p>JSON-Schema-validated <code>navigator.modelContext</code> contracts, <code>ElementInternals</code> form participation on <code>&lt;web-island&gt;</code>, fail-closed <code>Connection-Allowlist: ()</code> parsing, and <code>PerformanceObserver</code> latency deltas.</p>
+        </div>
+        <div class="blueprint-shift-card">
+          <span class="blueprint-shift-label">Platform gaps remaining</span>
+          <p>Native <code>Connection-Allowlist: ()</code> enforcement and <code>ReportingObserver</code> delivery for <code>"connection-allowlist"</code> remain absent in standard browsers, requiring <code>guardedFetch()</code> and Worker probes until engines ship.</p>
+        </div>
+      </div>
+    </section>
+
     <section class="wire-section" aria-labelledby="wire-heading">
       <div class="section-head">
         <h2 id="wire-heading">Spec Conformance &amp; Timing Wire Inspector</h2>
