@@ -198,6 +198,8 @@ export interface ConformanceSuiteResult {
   measureName: string;
   measureDurationMs: number | null;
   passedCount: number;
+  nativePassedCount: number;
+  polyfillPassedCount: number;
   totalCount: number;
   assertions: ConformanceAssertionResult[];
 }
@@ -206,6 +208,8 @@ export interface ConformanceRunSummary {
   suites: ConformanceSuiteResult[];
   totalAssertions: number;
   passedAssertions: number;
+  nativePassedAssertions: number;
+  polyfillPassedAssertions: number;
   failedAssertions: number;
   overheadMs: number;
   marks: Array<{ entryType: string; name: string; startTime: number; duration: number }>;

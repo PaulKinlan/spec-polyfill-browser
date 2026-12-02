@@ -3,13 +3,26 @@
     "target": "ES2023",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "lib": ["ES2023"],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["./worker-configuration.d.ts"],
     "allowJs": true,
+    "checkJs": true,
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "/lib/*": ["./public/lib/*"]
+    }
   },
-  "include": ["src/**/*.ts", "public/lib/**/*.d.ts"]
+  "include": [
+    "src/**/*.ts",
+    "public/app.js",
+    "public/lib/spec-metadata.js",
+    "public/lib/model-context.js",
+    "public/lib/web-island.js",
+    "public/lib/egress-guard.js",
+    "public/lib/conformance-runner.js",
+    "public/lib/**/*.d.ts"
+  ]
 }

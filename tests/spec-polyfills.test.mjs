@@ -35,6 +35,8 @@ test("runSpecConformanceSuite passes all 15 assertions and captures PerformanceO
   assert.equal(result.suites.length, 3);
   assert.equal(result.totalAssertions, 15);
   assert.equal(result.passedAssertions, 15);
+  assert.equal(result.nativePassedAssertions, 0);
+  assert.equal(result.polyfillPassedAssertions, 15);
   assert.equal(result.failedAssertions, 0);
   assert.equal(typeof result.overheadMs, "number");
   assert.ok(result.overheadMs >= 0);
@@ -73,6 +75,25 @@ test("installModelContextPolyfill respects native navigator.modelContext vs inst
   assert.equal(polyCheck.mode, "polyfill");
   assert.equal(polyCheck.installed, true);
   assert.equal(bareNavigator.modelContext, polyCheck.api);
+  assert.equal(bareNavigator.modelContext.isPolyfill, true);
+
+  // Re-installing over an existing polyfill must still report polyfill (never native).
+  const secondCheck = installModelContextPolyfill(bareNavigator);
+  assert.equal(secondCheck.mode, "polyfill");
+  assert.equal(secondCheck.installed, false);
+
+  // Real browser boot order: installModelContextPolyfill(nav) followed by runSpecConformanceSuite({ navigator: nav })
+  // must NOT misreport polyfill as nativeSupport="native".
+  const bootSuite = await runSpecConformanceSuite({
+    navigator: bareNavigator,
+    origin: "https://spec-polyfill-browser.example"
+  });
+  assert.equal(bootSuite.suites[0].nativeSupport, "absent");
+  assert.equal(bootSuite.suites[0].executionMode, "polyfill");
+  assert.equal(bootSuite.suites[0].nativePassedCount, 0);
+  assert.equal(bootSuite.suites[0].polyfillPassedCount, 5);
+  assert.equal(bootSuite.nativePassedAssertions, 0);
+  assert.equal(bootSuite.polyfillPassedAssertions, 15);
 });
 
 test("runSpecConformanceSuite reports native support when native surfaces and probe enforcement are present", async () => {
@@ -89,7 +110,10 @@ test("runSpecConformanceSuite reports native support when native surfaces and pr
 
   assert.equal(result.suites[0].nativeSupport, "native");
   assert.equal(result.suites[0].executionMode, "native+polyfill");
+  assert.equal(result.suites[0].nativePassedCount, 1);
   assert.equal(result.suites[2].nativeSupport, "native");
+  assert.equal(result.suites[2].nativePassedCount, 2);
+  assert.equal(result.nativePassedAssertions, 3);
   assert.equal(result.passedAssertions, result.totalAssertions);
 });
 
@@ -246,6 +270,15 @@ test("<web-island> capability parsing, ElementInternals state, and cross-frame v
 
 test("defineWebIslandElement registers real Custom Element + ElementInternals when DOM constructors exist", () => {
   const definedMap = new Map();
+  class FakeCSSStyleSheet {
+    constructor() {
+      this.cssText = "";
+    }
+    replaceSync(text) {
+      this.cssText = String(text);
+    }
+  }
+
   class FakeHTMLElement {
     constructor() {
       this._attrs = new Map();
@@ -254,6 +287,7 @@ test("defineWebIslandElement registers real Custom Element + ElementInternals wh
     attachShadow() {
       this.shadowRoot = {
         children: [],
+        adoptedStyleSheets: [],
         replaceChildren(...nodes) {
           this.children = nodes;
         }
@@ -308,6 +342,7 @@ test("defineWebIslandElement registers real Custom Element + ElementInternals wh
 
   const res = defineWebIslandElement({
     HTMLElement: FakeHTMLElement,
+    CSSStyleSheet: FakeCSSStyleSheet,
     document: fakeDoc,
     location: { origin: "https://dom.example" },
     customElements: {
@@ -323,8 +358,20 @@ test("defineWebIslandElement registers real Custom Element + ElementInternals wh
   el.setAttribute("island-id", "dom-1");
   el.setAttribute("capabilities", "resize tool:eval");
   assert.equal(el.allows("tool:eval"), true);
-  assert.equal(el.getInternalsSnapshot().hasNativeInternals, true);
-  assert.equal(el.getInternalsSnapshot().validityValid, true);
+  const snap = el.getInternalsSnapshot();
+  assert.equal(snap.hasNativeInternals, true);
+  assert.equal(snap.validityValid, true);
+  assert.equal(snap.iframeMounted, true);
+  assert.equal(snap.adoptedStyleSheetsActive, true);
+  assert.equal(el.shadowRoot.adoptedStyleSheets.length, 1);
+  assert.equal(
+    el.shadowRoot.children.some((n) => n.tagName === "STYLE"),
+    false,
+    "must not inject inline <style> blocked by strict CSP"
+  );
+  const iframeNode = el.shadowRoot.children.find((n) => n.tagName === "IFRAME");
+  assert.ok(iframeNode, "expected sandboxed <iframe> mounted inside <web-island> shadow DOM");
+  assert.equal(iframeNode.sandbox, "allow-scripts");
   const envelope = serializeFrameContract(el.toFrameContract("https://dom.example"));
   assert.equal(envelope.islandId, "dom-1");
 });

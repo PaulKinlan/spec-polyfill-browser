@@ -122,12 +122,12 @@
 
     <section class="summary-strip" aria-label="Conformance summary metrics">
       <div class="metric-box">
-        <span class="metric-label">Specs Evaluated</span>
-        <strong id="metric-specs" class="metric-value">3</strong>
+        <span class="metric-label">Native Browser Pass</span>
+        <strong id="metric-native-pass" class="metric-value">0 / 15</strong>
       </div>
       <div class="metric-box">
-        <span class="metric-label">Assertions Passed</span>
-        <strong id="metric-assertions" class="metric-value">0 / 15</strong>
+        <span class="metric-label">Polyfill Pass</span>
+        <strong id="metric-polyfill-pass" class="metric-value">0 / 15</strong>
       </div>
       <div class="metric-box">
         <span class="metric-label">Conformance Overhead</span>
@@ -189,9 +189,10 @@
               id="live-island"
               name="island_contract"
               island-id="sandbox-1"
+              src="/island-frame"
               capabilities="theme resize tool:lookup_spec tool:search"
               sandbox-policy="allow-scripts">
-              Shadow-isolated island slot participating in host <code>FormData</code> and capability checks.
+              Sandboxed <code>&lt;iframe&gt;</code> + CSP-safe <code>adoptedStyleSheets</code> + <code>ElementInternals</code> form contract.
             </web-island>
           </form>
 
@@ -245,7 +246,7 @@
           </div>
 
           <div class="probe-wrap">
-            <div class="probe-label">Live Edge Probe: <code>GET /probe/connection-allowlist</code> (<code>Connection-Allowlist: ()</code>)</div>
+            <div class="probe-label">Live Edge Probe: <code>GET /probe/connection-allowlist</code> (<code>Connection-Allowlist: (); report-to=allowlist</code>)</div>
             <iframe
               id="allowlist-probe-frame"
               class="probe-frame"
@@ -253,6 +254,26 @@
           </div>
         </article>
       </div>
+
+      <article class="panel panel-spaced" aria-labelledby="cannot-fake-heading">
+        <h3 id="cannot-fake-heading">What Polyfills Cannot Fake (Engine-Gap Falsification Probes)</h3>
+        <p class="panel-desc">
+          JavaScript shims can validate schemas and wrap <code>fetch()</code>, but cannot enforce engine-level
+          pre-connection blocking or process/origin isolation. Run both probes below to observe the falsification
+          boundary directly.
+        </p>
+        <div class="btn-row">
+          <button type="button" id="btn-probe-prefetch" class="btn btn-secondary">
+            Probe &lt;link rel="prefetch"&gt; Egress Bypass
+          </button>
+          <button type="button" id="btn-probe-shadow-boundary" class="btn btn-secondary">
+            Compare Shadow DOM vs Opaque &lt;iframe&gt;
+          </button>
+        </div>
+        <div id="cannot-fake-output" class="decision-banner" aria-live="polite">
+          Click a probe to verify where JavaScript polyfills diverge from native browser engine guarantees.
+        </div>
+      </article>
     </section>
 
     <section id="wire-inspector" class="wire-section" aria-labelledby="wire-heading">
@@ -292,7 +313,10 @@
         <div class="blueprint-files" aria-label="Implementation source files">
           <span class="blueprint-files-label">Source files:</span>
           <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spec-polyfill-browser/blob/main/public/index.html" target="_blank" rel="noopener noreferrer">public/index.html</a>
-          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spec-polyfill-browser/blob/main/public/lib/spec-polyfills.js" target="_blank" rel="noopener noreferrer">public/lib/spec-polyfills.js</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spec-polyfill-browser/blob/main/public/lib/model-context.js" target="_blank" rel="noopener noreferrer">public/lib/model-context.js</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spec-polyfill-browser/blob/main/public/lib/web-island.js" target="_blank" rel="noopener noreferrer">public/lib/web-island.js</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spec-polyfill-browser/blob/main/public/lib/egress-guard.js" target="_blank" rel="noopener noreferrer">public/lib/egress-guard.js</a>
+          <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spec-polyfill-browser/blob/main/public/lib/conformance-runner.js" target="_blank" rel="noopener noreferrer">public/lib/conformance-runner.js</a>
           <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spec-polyfill-browser/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">public/app.js</a>
           <a class="blueprint-file-link" href="https://github.com/PaulKinlan/spec-polyfill-browser/blob/main/src/worker.ts" target="_blank" rel="noopener noreferrer">src/worker.ts</a>
         </div>
@@ -393,7 +417,7 @@ const globalPerfObserver = new PerformanceObserver((list) =&gt; {
 globalPerfObserver.observe({ entryTypes: ["mark", "measure"] });
 const result = await runSpecConformanceSuite({ navigator, window, document, customElements: window.customElements, HTMLElement: window.HTMLElement, performance, PerformanceObserver: window.PerformanceObserver, ReportingObserver: window.ReportingObserver, origin: window.location.origin, probeResult: state.lastProbePayload || undefined });
 // src/worker.ts GET /probe/connection-allowlist headers:
-// "Connection-Allowlist": "()"
+// "Connection-Allowlist": "(); report-to=allowlist"
 // "Reporting-Endpoints": `allowlist="${url.origin}/api/egress-report"`
 // "Content-Security-Policy": `default-src 'none'; connect-src 'self'; script-src 'sha256-${scriptHash}'; style-src 'sha256-${styleHash}'; frame-ancestors 'self' https://aifoc.us https://*.aifoc.us`</code></pre>
       </details>
@@ -401,7 +425,7 @@ const result = await runSpecConformanceSuite({ navigator, window, document, cust
         <summary>Browser + Edge Egress Contract (RFC 9651 Allowlist, CSP Intersection &amp; Marks)</summary>
         <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// src/worker.ts (/probe/connection-allowlist) &amp; public/lib/spec-polyfills.js
 // Worker emits fail-closed RFC 9651 empty allowlist + Reporting-Endpoints:
-headers.set("Connection-Allowlist", "()");
+headers.set("Connection-Allowlist", "(); report-to=allowlist");
 headers.set("Reporting-Endpoints", `allowlist="${url.origin}/api/egress-report"`);
 
 // public/lib/spec-polyfills.js: runSpecConformanceSuite() + createEgressGuard()
@@ -442,42 +466,72 @@ performance.mark("spec:suite:start"); // Measured across 15 deterministic assert
       </div>
     </section>
 
-    <figure class="diagram-card">
-      <svg viewBox="0 0 920 176" class="arch-svg" role="img" aria-label="Runtime flow from proposal metadata through polyfill layer to conformance matrix and PerformanceObserver marks">
-        <defs>
-          <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#57534e"></path>
-          </marker>
-        </defs>
+    <figure class="diagram-card" aria-labelledby="arch-title">
+      <div class="arch-head">
+        <span class="arch-kicker">Architecture</span>
+        <span id="arch-title" class="arch-heading">Proposal contracts, polyfill conformance runtime &amp; live edge probe</span>
+      </div>
 
-        <rect x="16" y="24" width="244" height="128" rx="8" fill="#ffffff" stroke="#cfc8b8" stroke-width="1.5"></rect>
-        <text x="34" y="50" fill="#57534e" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600">01 / PROPOSAL EXPLAINER</text>
-        <text x="34" y="76" fill="#161614" font-family="Inter, sans-serif" font-size="13" font-weight="600">GET /api/specs &amp; Contracts</text>
-        <text x="34" y="100" fill="#57534e" font-family="JetBrains Mono, monospace" font-size="11">• navigator.modelContext</text>
-        <text x="34" y="118" fill="#57534e" font-family="JetBrains Mono, monospace" font-size="11">• &lt;web-island&gt; + Internals</text>
-        <text x="34" y="136" fill="#57534e" font-family="JetBrains Mono, monospace" font-size="11">• Connection-Allowlist: ()</text>
+      <div class="arch-origin-zone">
+        <div class="arch-zone-label">Browser Runtime + Cloudflare Edge Probe Boundary</div>
+        <div class="arch-flow">
+          <section class="arch-node arch-node-client" aria-label="Proposal explainer metadata">
+            <span class="arch-node-tag">01 / Proposal Contracts</span>
+            <h3 class="arch-node-title">Spec Registry <code class="arch-inline-file">GET /api/specs</code></h3>
+            <code class="arch-code-pill">SPEC_PROPOSALS (3 specs × 5 checks)</code>
+            <ul class="arch-bullets">
+              <li><code>navigator.modelContext</code> tool lifecycle &amp; JSON Schema</li>
+              <li><code>&lt;web-island&gt;</code> sandboxed <code>&lt;iframe&gt;</code> + <code>ElementInternals</code></li>
+              <li><code>Connection-Allowlist: (); report-to=allowlist</code></li>
+            </ul>
+          </section>
 
-        <line x1="264" y1="88" x2="322" y2="88" stroke="#57534e" stroke-width="1.5" marker-end="url(#arrow)"></line>
+          <div class="arch-connector" aria-hidden="true">
+            <span class="arch-edge-label">Detect</span>
+            <svg class="arch-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none">
+              <path d="M12 4v14m0 0-5-5m5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
 
-        <rect x="330" y="24" width="260" height="128" rx="8" fill="#faf8f4" stroke="#1d4ed8" stroke-width="1.5"></rect>
-        <text x="348" y="50" fill="#1d4ed8" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600">02 / POLYFILL &amp; EDGE PROBE</text>
-        <text x="348" y="76" fill="#161614" font-family="Inter, sans-serif" font-size="13" font-weight="600">spec-polyfills.js + Worker</text>
-        <text x="348" y="100" fill="#57534e" font-family="JetBrains Mono, monospace" font-size="11">• Schema &amp; AbortSignal guard</text>
-        <text x="348" y="118" fill="#57534e" font-family="JetBrains Mono, monospace" font-size="11">• FormData + origin postMessage</text>
-        <text x="348" y="136" fill="#57534e" font-family="JetBrains Mono, monospace" font-size="11">• /probe/connection-allowlist</text>
+          <section class="arch-node arch-node-broker" aria-label="Polyfill and edge probe layer">
+            <span class="arch-node-tag">02 / Polyfill &amp; Edge Probe</span>
+            <h3 class="arch-node-title">Conformance Runtime <code class="arch-inline-file">spec-polyfills.js</code></h3>
+            <ol class="arch-steps">
+              <li>Check native <code>navigator.modelContext</code> (ignoring <code>isPolyfill</code>)</li>
+              <li>Mount <code>&lt;web-island&gt;</code> with <code>adoptedStyleSheets</code> + opaque <code>/island-frame</code></li>
+              <li>Load <code>GET /probe/connection-allowlist</code> to test browser egress blocking</li>
+              <li>Intersect RFC 9651 allowlist with CSP <code>connect-src</code> in <code>guardedFetch()</code></li>
+            </ol>
+          </section>
 
-        <line x1="594" y1="88" x2="652" y2="88" stroke="#57534e" stroke-width="1.5" marker-end="url(#arrow)"></line>
+          <div class="arch-connector" aria-hidden="true">
+            <span class="arch-edge-label">Report</span>
+            <svg class="arch-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none">
+              <path d="M12 4v14m0 0-5-5m5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
 
-        <rect x="660" y="24" width="244" height="128" rx="8" fill="#18181b" stroke="#18181b" stroke-width="1.5"></rect>
-        <text x="678" y="50" fill="#93c5fd" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600">03 / MATRIX &amp; TELEMETRY</text>
-        <text x="678" y="76" fill="#f4f4f5" font-family="Inter, sans-serif" font-size="13" font-weight="600">Conformance &amp; Marks</text>
-        <text x="678" y="100" fill="#d4d4d8" font-family="JetBrains Mono, monospace" font-size="11">• Native vs Polyfill badges</text>
-        <text x="678" y="118" fill="#d4d4d8" font-family="JetBrains Mono, monospace" font-size="11">• ReportingObserver events</text>
-        <text x="678" y="136" fill="#d4d4d8" font-family="JetBrains Mono, monospace" font-size="11">• PerformanceObserver deltas</text>
-      </svg>
+          <div class="arch-outcomes" aria-label="Conformance matrix and telemetry outputs">
+            <section class="arch-node arch-node-allow" aria-label="Native vs Polyfill pass counts">
+              <span class="arch-status arch-status-allow">03 / Matrix</span>
+              <h3 class="arch-node-title">Native vs Polyfill Split</h3>
+              <code class="arch-code-pill arch-code-allow">Native Browser Pass · Polyfill Pass</code>
+              <p class="arch-note-ok">Separates engine-enforced assertions from JavaScript polyfill coverage.</p>
+            </section>
+
+            <section class="arch-node arch-node-telemetry" aria-label="Telemetry and wire inspection">
+              <span class="arch-status arch-status-telemetry">Telemetry</span>
+              <h3 class="arch-node-title">Wire &amp; Timing Inspector</h3>
+              <code class="arch-code-pill">PerformanceObserver · ReportingObserver</code>
+              <p class="arch-note-muted">Captures mark/measure overhead and capped <code>POST /api/egress-report</code> deliveries.</p>
+            </section>
+          </div>
+        </div>
+      </div>
+
       <figcaption>
-        Architecture boundary: Worker endpoints emit live <code>Connection-Allowlist: ()</code> and spec metadata while
-        <code>spec-polyfills.js</code> runs isolated conformance assertions and measures latency overhead.
+        Architecture boundary: Worker endpoints emit live <code>Connection-Allowlist: (); report-to=allowlist</code> and spec metadata while
+        <code>spec-polyfills.js</code> separates native engine detection from polyfill conformance assertions.
       </figcaption>
     </figure>
   </main>

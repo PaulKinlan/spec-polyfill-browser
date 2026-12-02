@@ -28,5 +28,6 @@ npm run deploy
 
 - `GET /` — Interactive conformance UI and dark Wire Inspector served with explicit `Content-Security-Policy` headers.
 - `GET /api/specs` — Returns proposal metadata, motivating essay URLs, specification URLs, and assertion contracts.
-- `GET /probe/connection-allowlist` — Returns a live HTML probe document with `Connection-Allowlist: ()` and `Reporting-Endpoints` so browser engines can be verified side by side with the polyfill.
-- `POST /api/egress-report` — Receives `application/reports+json` violation payloads.
+- `GET /probe/connection-allowlist` — Returns a live HTML probe document with `Connection-Allowlist: (); report-to=allowlist` and `Reporting-Endpoints` so browser engines can be verified side by side with the polyfill.
+- `GET /island-frame` — Serves the opaque sandboxed iframe document mounted inside `<web-island>`.
+- `POST /api/egress-report` — Receives `application/reports+json` violation payloads with a streaming 32 KiB body cap.

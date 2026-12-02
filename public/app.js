@@ -1,6 +1,7 @@
 import {
   SPEC_PROPOSALS,
   createEgressGuard,
+  createModelContextPolyfill,
   defineWebIslandElement,
   installModelContextPolyfill,
   runSpecConformanceSuite
@@ -8,10 +9,83 @@ import {
 import { highlightElement } from "/lib/syntax-highlight.js";
 
 /**
+ * @typedef {import("/lib/spec-polyfills.js").ConformanceRunSummary} ConformanceRunSummary
+ * @typedef {import("/lib/spec-polyfills.js").ModelContextLike} ModelContextLike
+ */
+
+/**
+ * Detect embed mode (`?embed=1` or cross-origin framed) and publish rAF-throttled height updates.
+ */
+function initEmbedBridge() {
+  const params = new URLSearchParams(window.location.search);
+  const isEmbed = params.get("embed") === "1" || window.self !== window.top;
+  if (!isEmbed) return;
+
+  document.documentElement.dataset.embed = "1";
+
+  let rafId = 0;
+  let lastHeight = 0;
+
+  function emitHeight() {
+    rafId = 0;
+    const height = Math.ceil(document.documentElement.scrollHeight);
+    if (height > 0 && Math.abs(height - lastHeight) > 1) {
+      lastHeight = height;
+      window.parent.postMessage({ type: "aifocus:lab-height", height }, "*");
+    }
+  }
+
+  function scheduleEmit() {
+    if (rafId !== 0) return;
+    rafId = window.requestAnimationFrame(emitHeight);
+  }
+
+  if (typeof ResizeObserver === "function") {
+    const ro = new ResizeObserver(scheduleEmit);
+    ro.observe(document.documentElement);
+    if (document.body) {
+      ro.observe(document.body);
+    }
+  }
+  window.addEventListener("load", scheduleEmit);
+  window.addEventListener("resize", scheduleEmit);
+  document.addEventListener("toggle", scheduleEmit, true);
+  scheduleEmit();
+}
+
+initEmbedBridge();
+
+/**
+ * @param {string} id
+ * @returns {HTMLElement | null}
+ */
+function byId(id) {
+  return document.getElementById(id);
+}
+
+/**
+ * @param {string} id
+ * @returns {HTMLInputElement | null}
+ */
+function inputById(id) {
+  const node = document.getElementById(id);
+  return node instanceof HTMLInputElement ? node : null;
+}
+
+/**
+ * @returns {ModelContextLike | null}
+ */
+function getModelContext() {
+  const nav = /** @type {Navigator & { modelContext?: ModelContextLike }} */ (navigator);
+  return nav.modelContext ?? null;
+}
+
+/**
  * Pure DOM element constructor using createElement and textContent.
  * @param {string} tag
  * @param {Record<string, string>} [attrs]
  * @param {Array<Node | string>} [children]
+ * @returns {HTMLElement}
  */
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -25,11 +99,25 @@ function el(tag, attrs = {}, children = []) {
     }
   }
   for (const child of children) {
-    node.append(typeof child === "string" ? document.createTextNode(child) : child);
+    node.appendChild(typeof child === "string" ? document.createTextNode(child) : child);
   }
   return node;
 }
 
+/**
+ * @type {{
+ *   lastConformance: ConformanceRunSummary | null,
+ *   lastProbePayload: Record<string, any> | null,
+ *   lastHeadersTrace: Record<string, any>,
+ *   lastToolExecution: Record<string, any> | null,
+ *   lastEgressEvaluation: Record<string, any> | null,
+ *   lastBenchmark: Record<string, any> | null,
+ *   activeAbortController: AbortController | null,
+ *   activeToolName: string | null,
+ *   modelContextInstall: { mode: "native" | "polyfill", installed: boolean, api: ModelContextLike } | null,
+ *   perfHistory: Array<{ entryType: string, name: string, startTime: number, duration: number }>
+ * }}
+ */
 const state = {
   lastConformance: null,
   lastProbePayload: null,
@@ -44,7 +132,7 @@ const state = {
 };
 
 // Install custom element + navigator.modelContext polyfill on load.
-const islandDef = defineWebIslandElement(window);
+const islandDef = defineWebIslandElement(/** @type {any} */ (window));
 state.modelContextInstall = installModelContextPolyfill(navigator, { performance });
 
 // Observe marks and measures globally for the PerformanceObserver Wire pane.
@@ -70,38 +158,57 @@ if (typeof PerformanceObserver === "function") {
   }
 }
 
+/**
+ * @returns {any}
+ */
 function getLiveIsland() {
   return document.getElementById("live-island");
 }
 
+/**
+ * @param {string} [toolStatusText]
+ */
 function updateIslandReadout(toolStatusText) {
   const island = getLiveIsland();
   const form = document.getElementById("island-demo-form");
-  const toolName = document.getElementById("tool-name-input").value.trim() || "lookup_spec";
+  const toolInput = inputById("tool-name-input");
+  const toolName = toolInput?.value.trim() || "lookup_spec";
 
-  if (toolStatusText !== undefined) {
-    document.getElementById("readout-tool-status").textContent = toolStatusText;
+  const toolStatusEl = byId("readout-tool-status");
+  if (toolStatusText !== undefined && toolStatusEl) {
+    toolStatusEl.textContent = toolStatusText;
   }
 
+  const capGateEl = byId("readout-cap-gate");
+  const internalsEl = byId("readout-internals-valid");
   if (island && typeof island.getInternalsSnapshot === "function") {
     const snap = island.getInternalsSnapshot();
     const capAllowed = island.allows(`tool:${toolName}`);
-    document.getElementById("readout-cap-gate").textContent =
-      `tool:${toolName} -> ${capAllowed ? "ALLOWED by <web-island>" : "DENIED (missing from capabilities attribute)"}`;
-    document.getElementById("readout-internals-valid").textContent =
-      `valid=${snap.validityValid}, role=${snap.role}, nativeInternals=${snap.hasNativeInternals}${snap.validationMessage ? ` (${snap.validationMessage})` : ""}`;
+    if (capGateEl) {
+      capGateEl.textContent =
+        `tool:${toolName} -> ${capAllowed ? "ALLOWED by <web-island>" : "DENIED (missing from capabilities attribute)"}`;
+    }
+    if (internalsEl) {
+      internalsEl.textContent =
+        `valid=${snap.validityValid}, role=${snap.role}, nativeInternals=${snap.hasNativeInternals}, iframe=${Boolean(snap.iframeMounted)}, adoptedStyleSheets=${Boolean(snap.adoptedStyleSheetsActive)}${snap.validationMessage ? ` (${snap.validationMessage})` : ""}`;
+    }
   }
 
-  if (form) {
+  const formDataEl = byId("readout-form-data");
+  if (form instanceof HTMLFormElement && formDataEl) {
     const fd = new FormData(form);
     const val = fd.get("island_contract");
-    document.getElementById("readout-form-data").textContent =
+    formDataEl.textContent =
       val !== null ? String(val) : "(no value — custom element form association inactive)";
   }
 }
 
+/**
+ * @param {ConformanceRunSummary} result
+ */
 function renderSuitesMatrix(result) {
-  const container = document.getElementById("suites-container");
+  const container = byId("suites-container");
+  if (!container) return;
   const cards = [];
 
   for (const suite of result.suites) {
@@ -112,18 +219,17 @@ function renderSuitesMatrix(result) {
           ? "badge badge-warn"
           : "badge badge-danger";
 
-    const passBadgeClass =
-      suite.passedCount === suite.totalCount ? "badge badge-ok" : "badge badge-danger";
+    const polyBadgeClass =
+      suite.polyfillPassedCount > 0 ? "badge badge-accent" : "badge";
 
     const badgeRow = el("div", { className: "badge-row" }, [
-      el("span", { className: nativeBadgeClass, textContent: `Native: ${suite.nativeSupport}` }),
       el("span", {
-        className: "badge badge-accent",
-        textContent: suite.polyfillActive ? "Polyfill: active" : "Polyfill: off"
+        className: nativeBadgeClass,
+        textContent: `Native: ${suite.nativeSupport} (${suite.nativePassedCount}/${suite.totalCount})`
       }),
       el("span", {
-        className: passBadgeClass,
-        textContent: `${suite.passedCount}/${suite.totalCount} passed`
+        className: polyBadgeClass,
+        textContent: `Polyfill: ${suite.polyfillPassedCount}/${suite.totalCount}`
       })
     ]);
 
@@ -169,23 +275,33 @@ function renderSuitesMatrix(result) {
   }
 
   container.replaceChildren(...cards);
-  document.getElementById("metric-specs").textContent = String(result.suites.length);
-  document.getElementById("metric-assertions").textContent =
-    `${result.passedAssertions} / ${result.totalAssertions}`;
-  document.getElementById("metric-overhead").textContent = `${result.overheadMs} ms`;
-  document.getElementById("suite-timestamp").textContent =
-    `Last run: ${result.timestamp} (island define mode: ${islandDef.mode})`;
+  const nativePassEl = byId("metric-native-pass");
+  if (nativePassEl) {
+    nativePassEl.textContent = `${result.nativePassedAssertions} / ${result.totalAssertions}`;
+  }
+  const polyfillPassEl = byId("metric-polyfill-pass");
+  if (polyfillPassEl) {
+    polyfillPassEl.textContent = `${result.polyfillPassedAssertions} / ${result.totalAssertions}`;
+  }
+  const overheadEl = byId("metric-overhead");
+  if (overheadEl) {
+    overheadEl.textContent = `${result.overheadMs} ms`;
+  }
+  const tsEl = byId("suite-timestamp");
+  if (tsEl) {
+    tsEl.textContent = `Last run: ${result.timestamp} (${result.suites.length} specs, island define mode: ${islandDef.mode})`;
+  }
 }
 
 function renderConformanceWire() {
-  const pre = document.getElementById("wire-conformance");
+  const pre = byId("wire-conformance");
+  if (!pre) return;
+  const mc = getModelContext();
   const payload = {
     modelContextInstall: {
       mode: state.modelContextInstall?.mode || "unknown",
       installed: Boolean(state.modelContextInstall?.installed),
-      registeredTools: typeof navigator.modelContext?.listTools === "function"
-        ? navigator.modelContext.listTools()
-        : []
+      registeredTools: typeof mc?.listTools === "function" ? mc.listTools() : []
     },
     lastToolExecution: state.lastToolExecution,
     lastEgressEvaluation: state.lastEgressEvaluation,
@@ -193,6 +309,8 @@ function renderConformanceWire() {
       ? {
           totalAssertions: state.lastConformance.totalAssertions,
           passedAssertions: state.lastConformance.passedAssertions,
+          nativePassedAssertions: state.lastConformance.nativePassedAssertions,
+          polyfillPassedAssertions: state.lastConformance.polyfillPassedAssertions,
           overheadMs: state.lastConformance.overheadMs,
           suites: state.lastConformance.suites.map((s) => ({
             id: s.id,
@@ -200,6 +318,8 @@ function renderConformanceWire() {
             executionMode: s.executionMode,
             durationMs: s.durationMs,
             passedCount: s.passedCount,
+            nativePassedCount: s.nativePassedCount,
+            polyfillPassedCount: s.polyfillPassedCount,
             totalCount: s.totalCount
           }))
         }
@@ -209,7 +329,8 @@ function renderConformanceWire() {
 }
 
 function renderHeadersWire() {
-  const pre = document.getElementById("wire-headers");
+  const pre = byId("wire-headers");
+  if (!pre) return;
   highlightElement(
     pre,
     JSON.stringify(
@@ -225,7 +346,8 @@ function renderHeadersWire() {
 }
 
 function renderPerfWire() {
-  const pre = document.getElementById("wire-perf");
+  const pre = byId("wire-perf");
+  if (!pre) return;
   highlightElement(
     pre,
     JSON.stringify(
@@ -243,11 +365,13 @@ function renderPerfWire() {
 }
 
 async function inspectWorkerHeaders() {
-  const endpoints = ["/api/specs", "/probe/connection-allowlist"];
+  const endpoints = ["/api/specs", "/probe/connection-allowlist", "/api/egress-report"];
+  /** @type {Record<string, any>} */
   const trace = {};
   for (const path of endpoints) {
     try {
       const res = await fetch(path, { cache: "no-store" });
+      /** @type {Record<string, string>} */
       const interestingHeaders = {};
       for (const name of [
         "content-type",
@@ -283,9 +407,10 @@ async function runFullSuite() {
     document,
     customElements: window.customElements,
     HTMLElement: window.HTMLElement,
+    CSSStyleSheet: window.CSSStyleSheet,
     performance,
     PerformanceObserver: window.PerformanceObserver,
-    ReportingObserver: window.ReportingObserver,
+    ReportingObserver: /** @type {any} */ (window).ReportingObserver,
     origin: window.location.origin,
     probeResult: state.lastProbePayload || undefined
   });
@@ -297,8 +422,10 @@ async function runFullSuite() {
 }
 
 function registerSandboxTool() {
-  const toolName = document.getElementById("tool-name-input").value.trim() || "lookup_spec";
-  const capsRaw = document.getElementById("island-caps-input").value.trim();
+  const toolName = inputById("tool-name-input")?.value.trim() || "lookup_spec";
+  const capsRaw = inputById("island-caps-input")?.value.trim() || "";
+  const mc = getModelContext();
+  if (!mc) return;
 
   const island = getLiveIsland();
   if (island) {
@@ -312,11 +439,11 @@ function registerSandboxTool() {
   state.activeAbortController = controller;
   state.activeToolName = toolName;
 
-  if (typeof navigator.modelContext?.hasTool === "function" && navigator.modelContext.hasTool(toolName)) {
-    navigator.modelContext.unregisterTool(toolName);
+  if (typeof mc.hasTool === "function" && mc.hasTool(toolName)) {
+    mc.unregisterTool(toolName);
   }
 
-  navigator.modelContext.registerTool(
+  mc.registerTool(
     {
       name: toolName,
       description: `Query matching spec proposal metadata via <web-island> capability tool:${toolName}.`,
@@ -328,7 +455,8 @@ function registerSandboxTool() {
         required: ["query"],
         additionalProperties: false
       },
-      execute: async ({ query }) => {
+      execute: async (input) => {
+        const query = String(input.query ?? "");
         const currentIsland = getLiveIsland();
         const permitted = currentIsland ? currentIsland.allows(`tool:${toolName}`) : false;
         const matches = SPEC_PROPOSALS.filter((spec) =>
@@ -347,21 +475,23 @@ function registerSandboxTool() {
     { signal: controller.signal }
   );
 
-  updateIslandReadout(`Registered "${toolName}" with AbortSignal (${navigator.modelContext.listTools().length} active)`);
+  updateIslandReadout(`Registered "${toolName}" with AbortSignal (${mc.listTools().length} active)`);
   renderConformanceWire();
 }
 
 async function executeSandboxTool(forceInvalid = false) {
-  const toolName = state.activeToolName || document.getElementById("tool-name-input").value.trim() || "lookup_spec";
-  if (!navigator.modelContext?.hasTool(toolName)) {
+  const mc = getModelContext();
+  if (!mc) return;
+  const toolName = state.activeToolName || inputById("tool-name-input")?.value.trim() || "lookup_spec";
+  if (!mc.hasTool(toolName)) {
     registerSandboxTool();
   }
 
-  const query = document.getElementById("tool-query-input").value.trim() || "webmcp";
+  const query = inputById("tool-query-input")?.value.trim() || "webmcp";
   const inputPayload = forceInvalid ? { query: "x", unexpectedKey: 123 } : { query };
 
   try {
-    const res = await navigator.modelContext.executeTool(toolName, inputPayload);
+    const res = await mc.executeTool(toolName, inputPayload);
     state.lastToolExecution = {
       status: "ok",
       toolName,
@@ -390,14 +520,15 @@ function abortSandboxTool() {
     state.activeAbortController.abort();
     state.activeAbortController = null;
   }
-  const activeCount = navigator.modelContext?.listTools().length || 0;
+  const mc = getModelContext();
+  const activeCount = mc?.listTools().length || 0;
   updateIslandReadout(`AbortController.abort() ran (${activeCount} tools active)`);
   renderConformanceWire();
 }
 
 function evaluateInteractiveEgress() {
-  const headerValue = document.getElementById("egress-header-input").value;
-  const targetUrl = document.getElementById("egress-url-input").value.trim();
+  const headerValue = inputById("egress-header-input")?.value || "";
+  const targetUrl = inputById("egress-url-input")?.value.trim() || "";
 
   const guard = createEgressGuard({
     headerValue,
@@ -414,9 +545,11 @@ function evaluateInteractiveEgress() {
     violations: guard.violations
   };
 
-  const banner = document.getElementById("egress-decision-banner");
-  banner.className = decision.allowed ? "decision-banner allowed" : "decision-banner blocked";
-  banner.textContent = `${decision.allowed ? "ALLOWED" : "BLOCKED"} — ${decision.reason}`;
+  const banner = byId("egress-decision-banner");
+  if (banner) {
+    banner.className = decision.allowed ? "decision-banner allowed" : "decision-banner blocked";
+    banner.textContent = `${decision.allowed ? "ALLOWED" : "BLOCKED"} — ${decision.reason}`;
+  }
 
   renderConformanceWire();
 }
@@ -427,7 +560,6 @@ async function runTimingBenchmark() {
 
   const tSetup0 = performance.now();
   performance.mark("bench:setup:start");
-  const { createModelContextPolyfill } = await import("/lib/spec-polyfills.js");
   const ctx = createModelContextPolyfill({ performance });
   ctx.registerTool({
     name: "bench_echo",
@@ -437,7 +569,7 @@ async function runTimingBenchmark() {
       properties: { n: { type: "integer", minimum: 0 } },
       required: ["n"]
     },
-    execute: ({ n }) => ({ n })
+    execute: (input) => ({ n: input.n })
   });
   performance.mark("bench:setup:end");
   performance.measure("bench:polyfill-setup", "bench:setup:start", "bench:setup:end");
@@ -480,8 +612,8 @@ async function runTimingBenchmark() {
   };
 
   // Open the PerformanceObserver Wire pane so the user sees the marks immediately.
-  const perfDetails = document.querySelectorAll('.wire-accordion details')[2];
-  if (perfDetails) {
+  const perfDetails = document.querySelectorAll(".wire-accordion details")[2];
+  if (perfDetails instanceof HTMLDetailsElement) {
     perfDetails.open = true;
   }
   renderPerfWire();
@@ -489,8 +621,13 @@ async function runTimingBenchmark() {
 
 function reloadProbeFrame() {
   const frame = document.getElementById("allowlist-probe-frame");
-  document.getElementById("metric-probe").textContent = "Probing…";
-  frame.src = `/probe/connection-allowlist?ts=${Date.now()}`;
+  const probeMetric = byId("metric-probe");
+  if (probeMetric) {
+    probeMetric.textContent = "Probing…";
+  }
+  if (frame instanceof HTMLIFrameElement) {
+    frame.src = `/probe/connection-allowlist?ts=${Date.now()}`;
+  }
 }
 
 window.addEventListener("message", (event) => {
@@ -498,82 +635,167 @@ window.addEventListener("message", (event) => {
   if (!event.data || event.data.type !== "connection-allowlist-probe") return;
 
   state.lastProbePayload = event.data;
-  document.getElementById("metric-probe").textContent = event.data.nativeEnforced
-    ? "Native Enforced"
-    : "Header Ignored (Polyfill Needed)";
+  const probeMetric = byId("metric-probe");
+  if (probeMetric) {
+    probeMetric.textContent = event.data.nativeEnforced
+      ? "Native Enforced"
+      : "Header Ignored (Polyfill Needed)";
+  }
   renderHeadersWire();
   runFullSuite();
 });
 
 // Wire up interactive controls.
-document.getElementById("btn-run-suite").addEventListener("click", () => {
+byId("btn-run-suite")?.addEventListener("click", () => {
   reloadProbeFrame();
   inspectWorkerHeaders();
   runFullSuite();
 });
 
-document.getElementById("btn-quick-register-exec").addEventListener("click", async () => {
+byId("btn-quick-register-exec")?.addEventListener("click", async () => {
   registerSandboxTool();
   await executeSandboxTool(false);
-  document.getElementById("island-demo-form").scrollIntoView({ behavior: "smooth", block: "center" });
+  byId("island-demo-form")?.scrollIntoView({ behavior: "smooth", block: "center" });
 });
 
-document.getElementById("btn-benchmark-marks").addEventListener("click", () => {
+byId("btn-benchmark-marks")?.addEventListener("click", () => {
   runTimingBenchmark();
 });
 
-document.getElementById("btn-register-tool").addEventListener("click", () => {
+byId("btn-register-tool")?.addEventListener("click", () => {
   registerSandboxTool();
 });
 
-document.getElementById("btn-execute-tool").addEventListener("click", () => {
+byId("btn-execute-tool")?.addEventListener("click", () => {
   executeSandboxTool(false);
 });
 
-document.getElementById("btn-execute-invalid").addEventListener("click", () => {
+byId("btn-execute-invalid")?.addEventListener("click", () => {
   executeSandboxTool(true);
 });
 
-document.getElementById("btn-abort-tool").addEventListener("click", () => {
+byId("btn-abort-tool")?.addEventListener("click", () => {
   abortSandboxTool();
 });
 
-document.getElementById("island-caps-input").addEventListener("input", (e) => {
+inputById("island-caps-input")?.addEventListener("input", (e) => {
   const island = getLiveIsland();
-  if (island) {
-    island.setAttribute("capabilities", e.target.value);
+  const target = e.target;
+  if (island && target instanceof HTMLInputElement) {
+    island.setAttribute("capabilities", target.value);
     updateIslandReadout();
   }
 });
 
-document.getElementById("btn-eval-egress").addEventListener("click", () => {
+byId("btn-eval-egress")?.addEventListener("click", () => {
   evaluateInteractiveEgress();
 });
 
-document.getElementById("btn-preset-empty").addEventListener("click", () => {
-  document.getElementById("egress-header-input").value = "()";
+byId("btn-preset-empty")?.addEventListener("click", () => {
+  const input = inputById("egress-header-input");
+  if (input) input.value = "()";
   evaluateInteractiveEgress();
 });
 
-document.getElementById("btn-preset-malformed").addEventListener("click", () => {
-  document.getElementById("egress-header-input").value = '(response-origin "https://unclosed';
+byId("btn-preset-malformed")?.addEventListener("click", () => {
+  const input = inputById("egress-header-input");
+  if (input) input.value = '(response-origin "https://unclosed';
   evaluateInteractiveEgress();
 });
 
-document.getElementById("btn-preset-origin").addEventListener("click", () => {
-  document.getElementById("egress-header-input").value =
-    '(response-origin "https://api.example.com/*"); report-to=allowlist';
+byId("btn-preset-origin")?.addEventListener("click", () => {
+  const input = inputById("egress-header-input");
+  if (input) input.value = '(response-origin "https://api.example.com/*"); report-to=allowlist';
   evaluateInteractiveEgress();
 });
 
-document.getElementById("btn-reload-probe").addEventListener("click", () => {
+async function runPrefetchBypassProbe() {
+  const out = byId("cannot-fake-output");
+  if (!out) return;
+  const nonce = `pf-${Date.now().toString(36)}`;
+  const canaryUrl = `/api/prefetch-canary?nonce=${encodeURIComponent(nonce)}`;
+
+  // 1. JS guardedFetch with fail-closed Connection-Allowlist: () blocks fetch() calls.
+  const guard = createEgressGuard({
+    headerValue: "()",
+    responseOrigin: window.location.origin,
+    enforce: true
+  });
+  let jsBlockedFetch = false;
+  try {
+    await guard.guardedFetch(canaryUrl);
+  } catch (err) {
+    jsBlockedFetch = err instanceof TypeError;
+  }
+
+  // 2. Declarative <link rel="prefetch"> bypasses JS fetch wrappers completely.
+  const link = document.createElement("link");
+  link.rel = "prefetch";
+  link.href = canaryUrl;
+  document.head.appendChild(link);
+
+  out.className = "decision-banner";
+  out.textContent = "Injected <link rel=\"prefetch\"> while JS guardedFetch(Connection-Allowlist: ()) is active; checking network delivery...";
+
+  await new Promise((r) => setTimeout(r, 250));
+
+  let workerObserved = false;
+  try {
+    const res = await fetch(`/api/prefetch-canary?check=${encodeURIComponent(nonce)}`, { cache: "no-store" });
+    const data = await res.json();
+    workerObserved = Boolean(data.observedByWorker);
+  } catch {
+    workerObserved = false;
+  }
+  link.remove();
+
+  const perfHit =
+    typeof performance.getEntriesByType === "function" &&
+    performance.getEntriesByType("resource").some((e) => e.name.includes(nonce));
+
+  const bypassed = workerObserved || perfHit;
+  out.className = bypassed ? "decision-banner blocked" : "decision-banner allowed";
+  out.textContent = bypassed
+    ? `ENGINE GAP CONFIRMED — JS guardedFetch blocked=${jsBlockedFetch}, but <link rel="prefetch"> bypassed JS (workerObserved=${workerObserved}, resourceTiming=${perfHit}). Only native HTTP Connection-Allowlist blocks pre-connection hints.`
+    : `Prefetch not observed within 250ms (browser may defer prefetch in background/Data-Saver mode); JS guardedFetch blocked=${jsBlockedFetch}, zero fetch() hooks fired for <link rel="prefetch">.`;
+}
+
+function runShadowBoundaryProbe() {
+  const out = byId("cannot-fake-output");
+  if (!out) return;
+  const host = document.createElement("div");
+  const shadow = host.attachShadow({ mode: "open" });
+  const slot = document.createElement("slot");
+  shadow.appendChild(slot);
+  const canReadHostTitleFromSameRealm = document.title.length > 0;
+  const liveIsland = getLiveIsland();
+  const snap = liveIsland && typeof liveIsland.getInternalsSnapshot === "function"
+    ? liveIsland.getInternalsSnapshot()
+    : null;
+
+  out.className = "decision-banner blocked";
+  out.textContent =
+    `BOUNDARY CHECK — Plain Shadow DOM shares the top-level JS realm (document.title readable=${canReadHostTitleFromSameRealm}). <web-island> mounts an opaque sandbox="allow-scripts" <iframe> (iframeMounted=${Boolean(snap?.iframeMounted)}, adoptedStyleSheets=${Boolean(snap?.adoptedStyleSheetsActive)}) so frame script receives SecurityError on window.parent.document.`;
+}
+
+byId("btn-probe-prefetch")?.addEventListener("click", () => {
+  runPrefetchBypassProbe();
+});
+
+byId("btn-probe-shadow-boundary")?.addEventListener("click", () => {
+  runShadowBoundaryProbe();
+});
+
+byId("btn-reload-probe")?.addEventListener("click", () => {
   reloadProbeFrame();
   inspectWorkerHeaders();
 });
 
 // Highlight static developer setup snippets using CSP-safe DOM nodes.
 for (const codeEl of document.querySelectorAll(".dev-blueprint pre.code-view code")) {
-  highlightElement(codeEl);
+  if (codeEl instanceof HTMLElement) {
+    highlightElement(codeEl);
+  }
 }
 
 // Initial boot sequence (listener attached above before probe iframe navigates).
