@@ -37,38 +37,31 @@
 
   <main class="page">
     <section class="hero">
-      <p class="eyebrow">CONFORMANCE HARNESS &amp; EDGE PROBE</p>
+      <p class="eyebrow">Draft Browser Spec Conformance · Native vs. Polyfill Testbed</p>
       <h1>Web + AI Spec Polyfill Testbed</h1>
       <p class="lead">
-        Executable 15-assertion conformance suite, polyfill registry, and <code>PerformanceObserver</code> timing
-        harness for <code>navigator.modelContext</code> (WebMCP), capability-scoped <code>&lt;web-island&gt;</code>
-        Custom Elements with <code>ElementInternals</code>, and declarative <code>Connection-Allowlist</code> egress
-        enforcement.
+        Run 15 live browser conformance tests across three draft web proposals—<a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener noreferrer"><code>navigator.modelContext</code> (WebMCP)</a>, capability-scoped <code>&lt;web-island&gt;</code> elements with <a href="https://developer.mozilla.org/en-US/docs/Web/API/ElementInternals" target="_blank" rel="noopener noreferrer"><code>ElementInternals</code></a>, and <a href="https://wicg.github.io/connection-allowlists" target="_blank" rel="noopener noreferrer"><code>Connection-Allowlist</code></a> egress rules—while separating native browser support from JavaScript polyfill coverage.
       </p>
     </section>
 
-    <section class="why-callout" aria-label="Problem statement and falsifiable hypothesis">
+    <section class="why-callout" aria-label="Why this matters, what this opens up, and how the tests work">
       <div class="why-callout-grid">
         <div class="why-callout-item">
-          <span class="why-label">Problem &amp; Hypothesis</span>
+          <span class="why-label">Why this matters</span>
           <p>
-            Draft browser proposals look coherent in explainers, but naming conflicts, validation edge cases, and
-            security gaps surface earlier when executed in live polyfill conformance suites.
+            Draft browser standards look clean in markdown explainers, but naming conflicts, validation edge cases, and security gaps remain hidden until developers run real conformance assertions in a browser.
           </p>
         </div>
         <div class="why-callout-item">
-          <span class="why-label">Confirm Signal</span>
+          <span class="why-label">What this opens up</span>
           <p>
-            All 15 structured assertions execute reproducibly with <code>PerformanceObserver</code> timing across
-            engines and verify live HTTP <code>Connection-Allowlist: ()</code> iframe blocking.
+            Testing draft browser specs early before engines ship them. This harness splits Native vs. Polyfill pass scores, times overhead with <a href="https://developer.mozilla.org/en-US/docs/Web/API/PerformanceObserver" target="_blank" rel="noopener noreferrer"><code>PerformanceObserver</code></a>, and marks the exact line where JavaScript shims stop working.
           </p>
         </div>
         <div class="why-callout-item">
-          <span class="why-label">Falsify Signal</span>
+          <span class="why-label">How the tests work</span>
           <p>
-            Polyfills diverge on engine-level semantics (pre-connection DNS blocking for
-            <code>Connection-Allowlist</code> or cross-origin paint isolation for <code>&lt;web-island&gt;</code>)
-            that JavaScript cannot replicate.
+            Run all 15 checks below (5 per spec), register and execute a JSON-Schema-validated tool bound to <code>&lt;web-island&gt;</code>, test a live <code>Connection-Allowlist: (); report-to=allowlist</code> iframe probe, and run two falsification probes proving what JavaScript polyfills cannot fake.
           </p>
         </div>
       </div>
@@ -84,16 +77,15 @@
 
     <section class="try-section" aria-labelledby="try-heading">
       <div class="section-head">
-        <h2 id="try-heading">Run Conformance &amp; Overhead Checks</h2>
-        <span class="section-sub">Interactive verification steps</span>
+        <h2 id="try-heading">3 Things To Try</h2>
+        <span class="section-sub">Run the conformance checks, invoke a capability-scoped tool, and measure polyfill overhead</span>
       </div>
       <div class="try-grid">
         <div class="try-card">
           <div class="try-num">01</div>
           <h3>Run All 3 Spec Conformance Suites</h3>
           <p>
-            Probes native browser APIs against polyfill contracts and refreshes the live
-            <code>/probe/connection-allowlist</code> header verification iframe.
+            Checks which of the 15 spec rules pass natively in your browser versus via JavaScript polyfills, and reloads the live <code>/probe/connection-allowlist</code> header frame.
           </p>
           <button type="button" id="btn-run-suite" class="btn btn-primary">Run Conformance Suite</button>
         </div>
@@ -102,8 +94,7 @@
           <div class="try-num">02</div>
           <h3>Register &amp; Execute Live Tool + &lt;web-island&gt;</h3>
           <p>
-            Registers a JSON-Schema-validated tool on <code>navigator.modelContext</code>, binds its capability token
-            to <code>&lt;web-island&gt;</code>, and invokes it end-to-end.
+            Registers a schema-validated tool on <code>navigator.modelContext</code>, grants its token on <code>&lt;web-island&gt;</code>, and runs an end-to-end call.
           </p>
           <button type="button" id="btn-quick-register-exec" class="btn btn-secondary">Register &amp; Execute Tool</button>
         </div>
@@ -112,8 +103,7 @@
           <div class="try-num">03</div>
           <h3>Measure Polyfill &amp; Policy Overhead</h3>
           <p>
-            Executes 25 setup, schema-validation, and policy-evaluation iterations using <code>performance.mark</code>
-            and opens the duration measures in the Wire Inspector.
+            Times 25 runs of tool setup, JSON-Schema validation, and allowlist evaluation using <code>performance.mark</code>, then opens the results in the Wire Inspector.
           </p>
           <button type="button" id="btn-benchmark-marks" class="btn btn-secondary">Run Timing Benchmark</button>
         </div>
@@ -150,7 +140,7 @@
     <section class="workbench-section" aria-labelledby="workbench-heading">
       <div class="section-head">
         <h2 id="workbench-heading">Interactive Polyfill Workbench</h2>
-        <span class="section-sub">Pure DOM node updates &amp; live edge probe</span>
+        <span class="section-sub">Exercise tool registration, capability gating, header parsing, and engine-only security boundaries live</span>
       </div>
 
       <div class="workbench-grid">
@@ -534,6 +524,24 @@ performance.mark("spec:suite:start"); // Measured across 15 deterministic assert
         <code>spec-polyfills.js</code> separates native engine detection from polyfill conformance assertions.
       </figcaption>
     </figure>
+
+    <details class="glossary-panel">
+      <summary>Key terms &amp; further reading</summary>
+      <dl class="glossary-list">
+        <dt><a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener noreferrer">WebMCP (<code>navigator.modelContext</code>)</a></dt>
+        <dd>A draft browser API allowing web pages to register structured, schema-validated tools that agents can invoke directly.</dd>
+        <dt><a href="https://developer.mozilla.org/en-US/docs/Web/API/ElementInternals" target="_blank" rel="noopener noreferrer">Custom Elements &amp; <code>ElementInternals</code></a></dt>
+        <dd>Browser primitives letting a custom HTML tag like <code>&lt;web-island&gt;</code> participate in form submission, validation, and ARIA roles.</dd>
+        <dt><a href="https://wicg.github.io/connection-allowlists" target="_blank" rel="noopener noreferrer"><code>Connection-Allowlist</code> header</a></dt>
+        <dd>A draft HTTP response header that enforces which origins a document may contact at the browser networking layer, failing closed on empty <code>()</code> or invalid syntax.</dd>
+        <dt><a href="https://www.rfc-editor.org/rfc/rfc9651.html" target="_blank" rel="noopener noreferrer">RFC 9651 Structured Fields</a></dt>
+        <dd>The strict syntax specification for HTTP header inner lists and parameters used by <code>Connection-Allowlist</code>.</dd>
+        <dt><a href="https://developer.mozilla.org/en-US/docs/Web/API/PerformanceObserver" target="_blank" rel="noopener noreferrer"><code>PerformanceObserver</code> marks &amp; measures</a></dt>
+        <dd>A browser timing interface used here to record exact millisecond durations for polyfill setup and policy evaluation.</dd>
+        <dt><a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/rel/prefetch" target="_blank" rel="noopener noreferrer">Speculative prefetch (<code>&lt;link rel="prefetch"&gt;</code>)</a></dt>
+        <dd>A browser-initiated network fetch triggered by HTML markup that bypasses JavaScript <code>fetch()</code> wrappers, demonstrating what only native engine rules can block.</dd>
+      </dl>
+    </details>
   </main>
 
   <script type="module" src="/app.js"></script>
